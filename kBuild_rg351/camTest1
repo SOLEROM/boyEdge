@@ -1,0 +1,18 @@
+
+//take jpg
+ffmpeg -y -f video4linux2 -i /dev/video0 -frames:v 1 snapshot.jpg
+//convert to raw
+ffmpeg -y -i snapshot.jpg -vf "scale=640:480,format=bgra" -f rawvideo -pix_fmt bgra frame.bgra
+//kill 
+kill $(pidof emulationstation)
+
+dd if=frame.bgra of=/dev/fb0 bs=1228800 count=1 status=none
+
+
+//with echo
+TEXT="Hello RG351MP"
+ffmpeg -loglevel error -y -i snapshot.jpg \
+  -vf "scale=640:480,format=bgra,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='${TEXT}':x=20:y=20:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=8" \
+  -frames:v 1 \
+  -f rawvideo -pix_fmt bgra - \
+| dd of=/dev/fb0 bs=1228800 count=1 conv=fsync status=none

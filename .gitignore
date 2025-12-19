@@ -53,3 +53,6 @@ dkms.conf
 
 # debug information files
 *.dwo
+imgs/ArkOS_R35S-R36S_v2.0_11072025_MultiPanel.img_ORIG
+*.img
+
