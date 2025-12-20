@@ -59,3 +59,4 @@ kBuild_rg351/output/
 ncnn/proj/.build-app-aarch64
 *.bin
 *.param
+ncnn/proj/yolov5
