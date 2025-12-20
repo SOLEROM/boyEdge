@@ -1,0 +1,117 @@
+# syntax=docker/dockerfile:1
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LC_ALL=C.UTF-8 \
+    LANG=C.UTF-8
+
+# i386 enable for libc6-i386, lib32stdc++6, zlib1g:i386
+RUN dpkg --add-architecture i386
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      wget \
+      xz-utils \
+      git \
+      build-essential \
+      gcc \
+      g++ \
+      bc \
+      libc6-i386 \
+      lib32stdc++6 \
+      zlib1g:i386 \
+      flex \
+      bison \
+      libfl-dev \
+      pkg-config \
+      perl \
+      python3 \
+      python-is-python3 \
+      python3-pip \
+      python3-venv \
+      python3-dev \
+      file \
+      rsync \
+      libssl-dev \
+      libelf-dev \
+      libprotobuf-dev \
+      protobuf-compiler \
+      cmake \
+      ninja-build \
+      libgl1 \
+      libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- ultralytics packages (host-side ONNX export) ---
+RUN python3 -m pip install --no-cache-dir -U pip setuptools wheel && \
+    python3 -m pip install --no-cache-dir -U ultralytics onnx
+
+RUN python3 -m pip install --no-cache-dir pnnx
+
+# --- toolchain ---
+ARG TOOLCHAIN_URL="https://releases.linaro.org/components/toolchain/binaries/6.3-2017.05/aarch64-linux-gnu/gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu.tar.xz"
+RUN mkdir -p /opt/toolchains && \
+    wget -qO /tmp/toolchain.tar.xz "${TOOLCHAIN_URL}" && \
+    tar -xJf /tmp/toolchain.tar.xz -C /opt/toolchains/ && \
+    rm -f /tmp/toolchain.tar.xz
+
+ENV PATH=/opt/toolchains/gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu/bin:${PATH}
+
+# ---- Fetch NCNN source (pin ref) ----
+# You can override at build time:
+#   docker build --build-arg NCNN_REF=20241226 ...
+ARG NCNN_REF=20241226
+WORKDIR /opt
+RUN git clone --depth 1 --branch "${NCNN_REF}" https://github.com/Tencent/ncnn.git /opt/ncnn && \
+    cd /opt/ncnn && \
+    git submodule update --init --recursive
+
+# ---- Fail-fast: require that this NCNN ref actually wires the ONNX tool into CMake ----
+# If this fails, pick an older ref/tag/commit that contains add_subdirectory(onnx) in tools/CMakeLists.txt.
+RUN test -f /opt/ncnn/tools/onnx/CMakeLists.txt && \
+    grep -qE 'add_subdirectory\(\s*onnx\s*\)' /opt/ncnn/tools/CMakeLists.txt
+
+# ---- Build NCNN HOST tools (must produce onnx2ncnn + ncnnoptimize) ----
+RUN rm -rf /opt/build-ncnn-host && \
+    cmake -S /opt/ncnn -B /opt/build-ncnn-host \
+      -G Ninja \
+      -DNCNN_BUILD_TOOLS=ON \
+      -DNCNN_BUILD_EXAMPLES=OFF \
+      -DNCNN_VULKAN=OFF \
+      -DNCNN_OPENMP=ON \
+      -DNCNN_SIMPLEOCV=OFF && \
+    cmake --build /opt/build-ncnn-host --target onnx2ncnn ncnnoptimize
+
+# ---- Toolchain file for aarch64 cross build ----
+RUN cat > /opt/aarch64.toolchain.cmake <<'EOF'
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_C_COMPILER   aarch64-linux-gnu-gcc)
+set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+set(CMAKE_FIND_ROOT_PATH /opt/toolchains/gcc-linaro-6.3.1-2017.05-x86_64_aarch64-linux-gnu/aarch64-linux-gnu)
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+EOF
+
+# ---- Build NCNN for TARGET (ARM64), static library ----
+RUN rm -rf /opt/build-ncnn-aarch64 && \
+    cmake -S /opt/ncnn -B /opt/build-ncnn-aarch64 \
+      -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=/opt/aarch64.toolchain.cmake \
+      -DNCNN_BUILD_TOOLS=OFF \
+      -DNCNN_BUILD_EXAMPLES=OFF \
+      -DNCNN_VULKAN=OFF \
+      -DNCNN_OPENMP=ON \
+      -DNCNN_SHARED_LIB=OFF \
+      -DNCNN_SIMPLEOCV=OFF && \
+    cmake --build /opt/build-ncnn-aarch64
+
+# Convenience env vars
+ENV NCNN_SRC=/opt/ncnn \
+    NCNN_HOST_BUILD=/opt/build-ncnn-host \
+    NCNN_AARCH64_BUILD=/opt/build-ncnn-aarch64 \
+    AARCH64_TOOLCHAIN=/opt/aarch64.toolchain.cmake
+
+WORKDIR /work
+CMD ["/bin/bash", "-l"]

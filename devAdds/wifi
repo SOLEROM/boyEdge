@@ -1,0 +1,9 @@
+# target user space additions
+
+sudo apt-get install wireless-tools
+
+* scan with old tools (no support for iw)
+
+sudo ifconfig wlan0 up
+sudo iwconfig wlan0
+sudo iwlist wlan0 scan

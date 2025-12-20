@@ -1,14 +1,22 @@
+# About
 
+* ref:
 https://github.com/christianhaitian/arkos/wiki/Building => Click here for the RG351P/M :
 https://github.com/lualiliu/RG351P-linux
 
+* build using docker file;
+* use the runner;
 
-# target user space additions
+## bsp update
 
-sudo apt-get install wireless-tools
+* after build use the files from  ```<>/kBuild_rg351/output/linux/arch/arm64/boot```
+* copy to /boot on sd card;
 
-* scan with old tools (no support for iw)
+## changes list
 
-sudo ifconfig wlan0 up
-sudo iwconfig wlan0
-sudo iwlist wlan0 scan
+```
+
+```
+
+
+
