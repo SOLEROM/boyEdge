@@ -42,6 +42,7 @@ docker run --rm -it \
 * 3. produce onnx
 
 ```
+git clone https://github.com/ultralytics/yolov5
 cd yolov5
 pip install -r requirements.txt
 ```
@@ -50,14 +51,14 @@ pip install -r requirements.txt
 * 4. run full build:
 
 ```
-./build_in_docker_pt.sh /work/proj/yolov5 /work/proj/out yolov5s
+./build_models_pt.sh /work/proj/yolov5 /work/proj/out yolov5s
 ```
 
 
 * 5. build inference app
 
 ```
-
+./build_app.sh /work/proj/out
 ```
 
 
@@ -82,12 +83,19 @@ scp -r out/bin out/models ark@<target-ip>:/home/ark/edgeyolo/
 ### run
 
 ```
-/home/ark/edgeyolo/bin/edge_yolo_stub \
-  --param /home/ark/edgeyolo/models/yolov5n.opt.param \
-  --bin   /home/ark/edgeyolo/models/yolov5n.opt.bin \
-  --input /roms/photos \
-  --output /home/ark/edgeyolo/results \
-  --input-blob in0 \
-  --output-blob out0
+
+mkdir -p ~/model
+scp -r out ark@<ip>:/home/ark/model
+
+
+//img
+
+
+// folder
+./out/bin/edge_yolo_stub \
+  --param ./out/models/yolov5s.opt.param \
+  --bin   ./out/models/yolov5s.opt.bin \
+  --input ./in \
+  --output ./out/results 
 
 ```
