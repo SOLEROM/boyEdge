@@ -89,6 +89,7 @@ scp -r out ark@<ip>:/home/ark/model
 
 
 //img
+ffmpeg -y -f video4linux2 -video_size 640x480 -input_format mjpeg -i /dev/video0 -frames:v 1 ./in/snapshot.jpg
 
 
 // folder
@@ -96,6 +97,10 @@ scp -r out ark@<ip>:/home/ark/model
   --param ./out/models/yolov5s.opt.param \
   --bin   ./out/models/yolov5s.opt.bin \
   --input ./in \
-  --output ./out/results 
+  --output ./results \
+  --conf 0.4 \
+  --nms 0.45 \
+  --size 640 \
+  --threads 4
 
 ```
